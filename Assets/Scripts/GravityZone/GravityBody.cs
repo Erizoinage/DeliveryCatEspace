@@ -6,7 +6,7 @@ using UnityEngine;
 public class GravityBody : MonoBehaviour
 {
     [Header("Salto")]
-    [SerializeField] private float jumpForce = 8f;
+    [SerializeField] private float jumpForce = 12f;
 
     [Header("Detección del suelo")]
     [SerializeField] private LayerMask groundLayers;

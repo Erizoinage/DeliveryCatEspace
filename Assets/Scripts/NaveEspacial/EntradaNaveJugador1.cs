@@ -14,10 +14,17 @@ public class EntradaNaveJugador1 : MonoBehaviour
     [Tooltip("Asigna solamente el modelo hijo. No asignes el objeto raíz del jugador.")]
     [SerializeField] private GameObject modeloJugador;
 
+    [Header("Carga")]
+    [SerializeField] private Transform puntoCargaCaja;
+    [SerializeField] private float distanciaRecogidaCaja = 2.5f;
+    [SerializeField] private float distanciaEntregaCasa = 2f;
+
     private Rigidbody rb;
 
     private NaveEspacial naveCercana;
     private NaveEspacial naveActual;
+    private PaqueteEntrega paqueteEnManos;
+    private float tiempoProximaCargaEnNave;
 
     private Transform padreOriginal;
     private bool dentroDeNave;
@@ -49,6 +56,14 @@ public class EntradaNaveJugador1 : MonoBehaviour
         }
 
         padreOriginal = transform.parent;
+
+        if (puntoCargaCaja == null)
+        {
+            GameObject puntoCarga = new GameObject("PuntoCargaCaja");
+            puntoCarga.transform.SetParent(transform, false);
+            puntoCarga.transform.localPosition = new Vector3(0f, 0.2f, 1.6f);
+            puntoCargaCaja = puntoCarga.transform;
+        }
     }
 
     public void OnInteract(InputAction.CallbackContext context)
@@ -78,16 +93,193 @@ public class EntradaNaveJugador1 : MonoBehaviour
             return;
         }
 
+        if (paqueteEnManos != null)
+        {
+            if (HayCasaCercana())
+            {
+                EntregarPaquete();
+            }
+            else
+            {
+                paqueteEnManos.Soltar();
+                paqueteEnManos = null;
+                Debug.Log("Paquete soltado.");
+            }
+
+            return;
+        }
+
+        if (IntentarRecogerPaqueteDeNave() ||
+            IntentarRecogerPaqueteCercano())
+            return;
+
         if (naveCercana != null)
         {
-            naveCercana.Entrar(this);
+            Debug.Log("Presiona Q para subir a la nave.");
+            return;
         }
-        else
+
+        Debug.Log("No hay una nave cercana para interactuar.");
+    }
+
+    private void Update()
+    {
+        if (Keyboard.current == null ||
+            !Keyboard.current.qKey.wasPressedThisFrame)
         {
-            Debug.Log(
-                "No hay una nave cercana para interactuar."
-            );
+            return;
         }
+
+        if (dentroDeNave)
+        {
+            if (naveActual != null)
+                naveActual.Salir();
+
+            return;
+        }
+
+        if (naveCercana != null)
+            naveCercana.Entrar(this);
+    }
+
+    public bool EntregarPaquete()
+    {
+        if (paqueteEnManos == null)
+            return false;
+
+        PaqueteEntrega paquete = paqueteEnManos;
+        paqueteEnManos = null;
+
+        if (!paquete.Entregar())
+        {
+            Debug.LogError("No se pudo completar la entrega del paquete.", this);
+            return false;
+        }
+
+        Debug.Log("Paquete entregado en Casa.");
+        return true;
+    }
+
+    private bool IntentarRecogerPaqueteCercano()
+    {
+        PaqueteEntrega[] paquetes =
+            FindObjectsByType<PaqueteEntrega>(FindObjectsInactive.Exclude);
+
+        PaqueteEntrega paqueteCercano = null;
+        float distanciaMasCercana = distanciaRecogidaCaja;
+
+        foreach (PaqueteEntrega paquete in paquetes)
+        {
+            if (!paquete.PuedeRecogerse)
+                continue;
+
+            float distancia = Vector3.Distance(
+                puntoCargaCaja.position,
+                paquete.transform.position
+            );
+
+            if (distancia <= distanciaMasCercana)
+            {
+                paqueteCercano = paquete;
+                distanciaMasCercana = distancia;
+            }
+        }
+
+        if (paqueteCercano == null ||
+            !paqueteCercano.IntentarRecoger(puntoCargaCaja))
+        {
+            return false;
+        }
+
+        paqueteEnManos = paqueteCercano;
+        Debug.Log("Paquete recogido. Llévalo a Casa.");
+        return true;
+    }
+
+    private bool IntentarRecogerPaqueteDeNave()
+    {
+        NaveEspacial[] naves =
+            FindObjectsByType<NaveEspacial>(FindObjectsInactive.Exclude);
+
+        NaveEspacial naveCercana = null;
+        PaqueteEntrega paqueteCercano = null;
+        float distanciaMasCercana = distanciaRecogidaCaja;
+
+        foreach (NaveEspacial nave in naves)
+        {
+            PaqueteEntrega paquete = nave.PaqueteActual;
+            if (paquete == null)
+                continue;
+
+            float distancia = Vector3.Distance(
+                puntoCargaCaja.position,
+                paquete.transform.position
+            );
+
+            if (distancia <= distanciaMasCercana)
+            {
+                naveCercana = nave;
+                paqueteCercano = paquete;
+                distanciaMasCercana = distancia;
+            }
+        }
+
+        if (naveCercana == null ||
+            !naveCercana.IntentarDescargarPaquete(puntoCargaCaja))
+        {
+            return false;
+        }
+
+        paqueteEnManos = paqueteCercano;
+        tiempoProximaCargaEnNave = Time.time + 2f;
+        Debug.Log("Paquete descargado de la nave y recogido.");
+        return true;
+    }
+
+    private bool HayCasaCercana()
+    {
+        CasaEntrega[] casas =
+            FindObjectsByType<CasaEntrega>(FindObjectsInactive.Exclude);
+
+        foreach (CasaEntrega casa in casas)
+        {
+            if (casa.EstaCerca(transform.position, distanciaEntregaCasa))
+                return true;
+        }
+
+        return false;
+    }
+
+    private void OnCollisionEnter(Collision collision)
+    {
+        IntentarGuardarPaqueteEnNave(collision.collider);
+    }
+
+    private void OnCollisionStay(Collision collision)
+    {
+        IntentarGuardarPaqueteEnNave(collision.collider);
+    }
+
+    private void OnTriggerEnter(Collider other)
+    {
+        IntentarGuardarPaqueteEnNave(other);
+    }
+
+    private void OnTriggerStay(Collider other)
+    {
+        IntentarGuardarPaqueteEnNave(other);
+    }
+
+    private void IntentarGuardarPaqueteEnNave(Collider other)
+    {
+        if (paqueteEnManos == null || Time.time < tiempoProximaCargaEnNave)
+            return;
+
+        NaveEspacial nave = other.GetComponentInParent<NaveEspacial>();
+        if (nave == null || !nave.RecibirPaqueteDelJugador(paqueteEnManos))
+            return;
+
+        paqueteEnManos = null;
     }
 
     public void EntrarEnNave(NaveEspacial nave,Transform puntoJugador)

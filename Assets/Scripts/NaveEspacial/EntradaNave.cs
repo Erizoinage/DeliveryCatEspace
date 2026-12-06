@@ -12,13 +12,6 @@ public class EntradaNave : MonoBehaviour
     {
         zonaEntrada = GetComponent<BoxCollider>();
 
-        if (!zonaEntrada.isTrigger)
-        {
-            Debug.LogWarning(
-                "El Box Collider de Entrada debe tener Is Trigger activado.",
-                this
-            );
-        }
 
         if (nave == null)
         {

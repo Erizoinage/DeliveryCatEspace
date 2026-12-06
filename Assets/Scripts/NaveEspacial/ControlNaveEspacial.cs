@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
+using System.Collections.Generic;
 
 [RequireComponent(typeof(Rigidbody))]
 public class ControlNaveEspacial : MonoBehaviour
@@ -14,7 +15,6 @@ public class ControlNaveEspacial : MonoBehaviour
 
     [Header("Movimiento")]
     [SerializeField] private float velocidadVuelo = 12f;
-    [SerializeField] private float velocidadLateral = 8f;
     [SerializeField] private float velocidadVertical = 6f;
     [SerializeField] private float velocidadRotacion = 5f;
 
@@ -32,9 +32,8 @@ public class ControlNaveEspacial : MonoBehaviour
     [SerializeField] private float radioDeteccion = 0.5f;
 
     [Header("Aterrizaje")]
-    [SerializeField] private float alturaSobreSuelo = 1f;
+    [SerializeField] private float alturaSobreSuelo = 0.5f;
     [SerializeField] private float velocidadAterrizaje = 3f;
-    [SerializeField] private float distanciaParaAterrizar = 8f;
 
     [Header("Inclinacion lateral")]
 
@@ -43,6 +42,10 @@ public class ControlNaveEspacial : MonoBehaviour
     [SerializeField] private float velocidadRoll = 80f;
     [SerializeField] private float suavizadoRotacion = 12f;
     private Quaternion rotacionObjetivo;
+
+    [Header("Zona de aterrizaje")]
+    [SerializeField] private ZonaAterrizaje zonaAterrizajeAsignada;
+    [SerializeField] private float radioBusquedaZonas = 40f;
 
     [Header("Entrega")]
     [SerializeField] private NaveEspacial naveEspacial;
@@ -55,6 +58,11 @@ public class ControlNaveEspacial : MonoBehaviour
 
     private RaycastHit ultimoSuelo;
     private bool superficieDetectada;
+    private ZonaAterrizaje zonaAterrizaje;
+    private Vector3 posicionObjetivoAterrizaje;
+    private Vector3 normalAterrizaje;
+    private readonly List<Vector3> normalesColision = new();
+    private readonly ContactPoint[] contactosColision = new ContactPoint[8];
 
     public bool TienePiloto => tienePiloto;
     public bool EstaEstacionada => estado == EstadoNave.Estacionada;
@@ -106,6 +114,7 @@ public class ControlNaveEspacial : MonoBehaviour
 
         tienePiloto = true;
         estado = EstadoNave.Despegando;
+        normalesColision.Clear();
 
         posicionInicioDespegue = rb.position;
 
@@ -170,10 +179,10 @@ public class ControlNaveEspacial : MonoBehaviour
                 rollInput -= 1f;
 
             if (teclado.spaceKey.isPressed)
-                movimientoVertical += 1f;
+                movimientoVertical -= 1f;
 
             if (teclado.leftCtrlKey.isPressed)
-                movimientoVertical -= 1f;
+                movimientoVertical += 1f;
 
             if (teclado.shiftKey.wasPressedThisFrame)
                 IntentarAterrizar();
@@ -213,15 +222,24 @@ public class ControlNaveEspacial : MonoBehaviour
             movimientoAdelante *
             velocidadVuelo;
 
-        // Sube respecto a la orientación actual de la nave.
+        // Sube respecto a la orientaciÃ³n actual de la nave.
         Vector3 velocidadAscenso =
             transform.up *
             movimientoVertical *
             velocidadVertical;
 
-        rb.linearVelocity =
+        Vector3 velocidadDeseada =
             velocidadAdelante +
             velocidadAscenso;
+
+        foreach (Vector3 normal in normalesColision)
+        {
+            if (Vector3.Dot(velocidadDeseada, normal) < 0f)
+                velocidadDeseada = Vector3.ProjectOnPlane(velocidadDeseada, normal);
+        }
+
+        rb.linearVelocity = velocidadDeseada;
+        normalesColision.Clear();
     }
     private void LeerRotacionMouse()
     {
@@ -255,44 +273,54 @@ public class ControlNaveEspacial : MonoBehaviour
         rotacionObjetivo.Normalize();
     }
 
-    private void IntentarAterrizar()
+    public void IntentarAterrizar()
     {
-        if (!superficieDetectada)
+        zonaAterrizaje = BuscarZonaAterrizaje();
+        if (zonaAterrizaje == null ||
+            !zonaAterrizaje.TryGetSuperficieAterrizaje(
+                rb.position,
+                capasSuperficie,
+                out Vector3 puntoSuperficie,
+                out normalAterrizaje))
         {
-            Debug.Log("No hay una superficie debajo de la nave.");
+            zonaAterrizaje = null;
+            Debug.LogWarning("No se puede aterrizar: acerca la nave a una zona vÃ¡lida con suelo debajo.");
             return;
         }
 
-        if (ultimoSuelo.distance > distanciaParaAterrizar)
-        {
-            Debug.Log("La superficie está demasiado lejos para aterrizar.");
-            return;
-        }
-
+        posicionObjetivoAterrizaje =
+            puntoSuperficie + normalAterrizaje * alturaSobreSuelo;
         estado = EstadoNave.Aterrizando;
         rb.linearVelocity = Vector3.zero;
+        rb.angularVelocity = Vector3.zero;
+        rb.isKinematic = true;
+        normalesColision.Clear();
     }
 
     private void Aterrizar()
     {
-        if (!superficieDetectada)
+        if (zonaAterrizaje == null)
         {
+            rb.isKinematic = false;
             estado = EstadoNave.Volando;
             return;
         }
 
-        Vector3 posicionObjetivo =
-            ultimoSuelo.point + ultimoSuelo.normal * alturaSobreSuelo;
-
-        Vector3 nuevaPosicion = Vector3.MoveTowards(rb.position, posicionObjetivo, velocidadAterrizaje * Time.fixedDeltaTime);
+        Vector3 nuevaPosicion = Vector3.MoveTowards(
+            rb.position,
+            posicionObjetivoAterrizaje,
+            velocidadAterrizaje * Time.fixedDeltaTime
+        );
 
         rb.MovePosition(nuevaPosicion);
 
-        Vector3 frenteProyectado = Vector3.ProjectOnPlane(transform.forward, ultimoSuelo.normal).normalized;
+        Vector3 frenteProyectado =
+            Vector3.ProjectOnPlane(transform.forward, normalAterrizaje).normalized;
 
         if (frenteProyectado.sqrMagnitude > 0.001f)
         {
-            Quaternion rotacionObjetivo = Quaternion.LookRotation(frenteProyectado, ultimoSuelo.normal);
+            Quaternion rotacionObjetivo =
+                Quaternion.LookRotation(frenteProyectado, normalAterrizaje);
 
             rb.MoveRotation(
                 Quaternion.Slerp(
@@ -303,18 +331,97 @@ public class ControlNaveEspacial : MonoBehaviour
             );
         }
 
-        float distanciaRestante = Vector3.Distance(rb.position, posicionObjetivo);
+        float distanciaRestante =
+            Vector3.Distance(rb.position, posicionObjetivoAterrizaje);
 
         if (distanciaRestante <= 0.08f)
         {
-            rb.position = posicionObjetivo;
+            rb.position = posicionObjetivoAterrizaje;
             rb.linearVelocity = Vector3.zero;
             rb.angularVelocity = Vector3.zero;
             rb.isKinematic = true;
 
             estado = EstadoNave.Estacionada;
+            zonaAterrizaje = null;
 
             Debug.Log("La nave ha aterrizado.");
+        }
+    }
+
+    private ZonaAterrizaje BuscarZonaAterrizaje()
+    {
+        if (zonaAterrizajeAsignada != null &&
+            zonaAterrizajeAsignada.EstaDentro(rb.position) &&
+            zonaAterrizajeAsignada.gameObject.activeInHierarchy)
+        {
+            return zonaAterrizajeAsignada;
+        }
+
+        ZonaAterrizaje mejorZona = null;
+        float distanciaMejor = radioBusquedaZonas;
+
+        ZonaAterrizaje[] zonas =
+            FindObjectsByType<ZonaAterrizaje>(
+                FindObjectsInactive.Exclude
+            );
+
+        foreach (ZonaAterrizaje zona in zonas)
+        {
+            if (!zona.gameObject.activeInHierarchy)
+                continue;
+
+            if (!zona.EstaDentro(rb.position))
+                continue;
+
+            float distancia = Vector3.Distance(
+                rb.position,
+                zona.transform.position
+            );
+
+            if (distancia <= distanciaMejor)
+            {
+                mejorZona = zona;
+                distanciaMejor = distancia;
+            }
+        }
+
+        return mejorZona;
+    }
+
+    private void OnCollisionEnter(Collision collision)
+    {
+        RegistrarNormalesColision(collision);
+    }
+
+    private void OnCollisionStay(Collision collision)
+    {
+        RegistrarNormalesColision(collision);
+    }
+
+    private void RegistrarNormalesColision(Collision collision)
+    {
+        int cantidadContactos = collision.GetContacts(contactosColision);
+
+        for (int i = 0; i < cantidadContactos; i++)
+        {
+            ContactPoint contacto = contactosColision[i];
+            Vector3 normal = contacto.normal;
+
+            if (Vector3.Dot(rb.position - contacto.point, normal) < 0f)
+                normal = -normal;
+
+            bool normalDuplicada = false;
+            foreach (Vector3 normalRegistrada in normalesColision)
+            {
+                if (Vector3.Dot(normalRegistrada, normal) > 0.98f)
+                {
+                    normalDuplicada = true;
+                    break;
+                }
+            }
+
+            if (!normalDuplicada)
+                normalesColision.Add(normal);
         }
     }
 

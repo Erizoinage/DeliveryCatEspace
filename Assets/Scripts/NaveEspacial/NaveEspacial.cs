@@ -31,6 +31,14 @@ public class NaveEspacial : MonoBehaviour
         {
             controlNave = GetComponent<ControlNaveEspacial>();
         }
+
+        if (puntoCarga == null)
+        {
+            GameObject punto = new GameObject("PuntoCargaPaquete");
+            punto.transform.SetParent(transform, false);
+            punto.transform.localPosition = new Vector3(0f, 0.85f, 0f);
+            puntoCarga = punto.transform;
+        }
     }
 
     private void Start()
@@ -140,6 +148,38 @@ public class NaveEspacial : MonoBehaviour
         {
             Debug.Log("No hay paquete cercano para recoger.");
         }
+    }
+
+    public bool RecibirPaqueteDelJugador(PaqueteEntrega paquete)
+    {
+        if (paquete == null || TienePaquete || puntoCarga == null)
+            return false;
+
+        if (!paquete.TransferirANave(this, puntoCarga))
+            return false;
+
+        paqueteActual = paquete;
+        paqueteCercano = null;
+
+        GestorEntregasNave gestor = FindAnyObjectByType<GestorEntregasNave>();
+        if (gestor != null)
+            gestor.PaqueteRecogido(paquete);
+
+        Debug.Log("Paquete colocado en la nave.", this);
+        return true;
+    }
+
+    public bool IntentarDescargarPaquete(Transform puntoCargaJugador)
+    {
+        if (paqueteActual == null ||
+            !paqueteActual.IntentarRecogerDesdeNave(puntoCargaJugador))
+        {
+            return false;
+        }
+
+        paqueteActual = null;
+        Debug.Log("Paquete descargado de la nave.", this);
+        return true;
     }
 
     public void EstablecerPaqueteCercano(PaqueteEntrega paquete)
