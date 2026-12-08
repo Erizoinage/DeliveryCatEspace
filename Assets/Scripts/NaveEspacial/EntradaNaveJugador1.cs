@@ -335,15 +335,10 @@ public class EntradaNaveJugador1 : MonoBehaviour
             return;
 
         transform.SetParent(padreOriginal);
-
-        // Primero coloca al jugador en el nuevo planeta o zona.
         transform.SetPositionAndRotation(
             puntoSalida.position,
             puntoSalida.rotation
         );
-
-        // Obliga a Unity a actualizar posiciones físicas antes
-        // de reactivar el collider y la gravedad.
         Physics.SyncTransforms();
 
         if (modeloJugador != null)
@@ -361,8 +356,6 @@ public class EntradaNaveJugador1 : MonoBehaviour
 
         if (controlCamara != null)
             controlCamara.enabled = true;
-
-        // Reactiva la gravedad al final.
         if (gravedad != null)
         {
             gravedad.ClearGravityZones();
@@ -371,6 +364,11 @@ public class EntradaNaveJugador1 : MonoBehaviour
 
         dentroDeNave = false;
         naveActual = null;
+
+        if(ControladorFlujoMision.Instancia != null)
+        {
+            ControladorFlujoMision.Instancia.NotificarJugadorSalioDeNave();
+        }
     }
 
     public void EstablecerNaveCercana(NaveEspacial nave)

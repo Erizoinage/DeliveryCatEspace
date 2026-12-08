@@ -265,8 +265,6 @@ public class ControlNaveEspacial : MonoBehaviour
             yawDelta,
             0f
         );
-
-        // Multiplicar a la derecha aplica el giro en los ejes locales.
         rotacionObjetivo =
             rotacionObjetivo * giroMouse;
 
@@ -345,6 +343,11 @@ public class ControlNaveEspacial : MonoBehaviour
             zonaAterrizaje = null;
 
             Debug.Log("La nave ha aterrizado.");
+        }
+
+        if (ControladorFlujoMision.Instancia != null)
+        {
+            ControladorFlujoMision.Instancia.NotificarNaveAterrizadaEnDestino();
         }
     }
 

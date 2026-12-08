@@ -74,6 +74,11 @@ public class NaveEspacial : MonoBehaviour
         if (controlNave != null)
             controlNave.ActivarNave();
 
+        if (ControladorFlujoMision.Instancia != null)
+        {
+            ControladorFlujoMision.Instancia.NotificarJugadorEntroEnNave();
+        }
+
         Debug.Log("Jugador dentro de la nave.");
     }
 
@@ -134,8 +139,6 @@ public class NaveEspacial : MonoBehaviour
             }
             return;
         }
-
-        // Si no lleva, intenta recoger el cercano
         if (paqueteCercano != null)
         {
             if (paqueteCercano.IntentarRecoger(this, puntoCarga))

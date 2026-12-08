@@ -61,18 +61,56 @@ public class PaqueteEntrega : MonoBehaviour
         transform.SetParent(puntoCarga, true);
         transform.SetPositionAndRotation(puntoCarga.position, puntoCarga.rotation);
         Physics.SyncTransforms();
+        
+        if (ControladorFlujoMision.Instancia !=null)
+        { 
+            ControladorFlujoMision.Instancia.NotificarCajaGuardadaEnNave();
+        }
+
         return true;
+
+
     }
 
-    public bool IntentarRecogerDesdeNave(Transform puntoCarga)
+    public bool IntentarRecogerDesdeNave(
+    Transform puntoCarga
+)
     {
-        if (!recogido || naveQueLleva == null || puntoCarga == null)
+        if (!recogido ||
+            naveQueLleva == null ||
+            puntoCarga == null)
+        {
             return false;
+        }
 
+        NaveEspacial naveAnterior = naveQueLleva;
         naveQueLleva = null;
+
         transform.SetParent(puntoCarga, true);
-        transform.SetPositionAndRotation(puntoCarga.position, puntoCarga.rotation);
+
+        transform.SetPositionAndRotation(
+            puntoCarga.position,
+            puntoCarga.rotation
+        );
+
         Physics.SyncTransforms();
+
+        if (naveAnterior != null)
+        {
+            naveAnterior.LiberarPaquete();
+        }
+
+        if (ControladorFlujoMision.Instancia != null)
+        {
+            ControladorFlujoMision.Instancia
+                .NotificarPaqueteBajado();
+        }
+
+        Debug.Log(
+            "El jugador bajó el paquete de la nave.",
+            this
+        );
+
         return true;
     }
 
@@ -101,7 +139,14 @@ public class PaqueteEntrega : MonoBehaviour
         transform.SetParent(puntoCarga, true);
         transform.SetPositionAndRotation(puntoCarga.position, puntoCarga.rotation);
         Physics.SyncTransforms();
+        
+        if(ControladorFlujoMision.Instancia != null)
+        {
+            ControladorFlujoMision.Instancia.NotificarCajaRecogida();
+        }
+
         return true;
+
     }
 
     public void Soltar()
@@ -188,4 +233,6 @@ public class PaqueteEntrega : MonoBehaviour
         if (nave != null && !recogido)
             nave.EstablecerPaqueteCercano(this);
     }
+
+
 }
